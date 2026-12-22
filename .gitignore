@@ -1,0 +1,30 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Environment & secrets
+.env
+.env*.local
+
+# Storage uploads & temporary import files
+/storage/tmp-imports/*
+!/storage/tmp-imports/.gitkeep
+/storage/covers/*
+!/storage/covers/.gitkeep
+
+# Foto ruang baca berisi wajah siswa (khusus pratinjau lokal, jangan masuk repo/deploy)
+/revisi-tahap-3/foto/
+
+# Logs & misc
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

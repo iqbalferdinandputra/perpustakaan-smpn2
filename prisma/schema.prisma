@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum MemberType {
+  SISWA
+  GURU
+}
+
+enum CopyStatus {
+  TERSEDIA
+  DIPINJAM
+  RUSAK
+  HILANG
+  PERBAIKAN
+}
+
+enum LoanStatus {
+  TERBUKA
+  SEBAGIAN
+  SELESAI
+}
+
+enum LoanCloseOutcome {
+  DIKEMBALIKAN_BAIK
+  DIKEMBALIKAN_RUSAK
+  HILANG
+}
+
+enum ReturnCondition {
+  BAIK
+  RUSAK
+}
+
+model Admin {
+  id           String   @id @default(cuid()) @db.VarChar(36)
+  username     String   @unique @db.VarChar(80)
+  email        String   @unique @db.VarChar(191)
+  fullName     String   @map("full_name") @db.VarChar(150)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  sessions        Session[]
+  loans           Loan[]
+  returns         ReturnRecord[]
+  conditionEvents ConditionEvent[]
+  renewals        Renewal[]
+  fines           Fine[]
+  activityLogs    ActivityLog[]
+
+  @@map("admins")
+}
+
+model Session {
+  id        String    @id @default(cuid()) @db.VarChar(36)
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  adminId   String    @map("admin_id") @db.VarChar(36)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(512)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Member {
+  id             String     @id @default(cuid()) @db.VarChar(36)
+  memberType     MemberType @map("member_type")
+  identityNumber String     @unique @map("identity_number") @db.VarChar(64)
+  name           String     @db.VarChar(150)
+  className      String?    @map("class_name") @db.VarChar(50)
+  positionTitle  String?    @map("position_title") @db.VarChar(100)
+  isActive       Boolean    @default(true) @map("is_active")
+  archivedAt     DateTime?  @map("archived_at")
+  createdById    String?    @map("created_by_id") @db.VarChar(36)
+  updatedById    String?    @map("updated_by_id") @db.VarChar(36)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  loans Loan[]
+
+  @@index([name])
+  @@index([memberType, isActive])
+  @@index([className])
+  @@index([archivedAt])
+  @@map("members")
+}
+
+model Category {
+  id          String   @id @default(cuid()) @db.VarChar(36)
+  name        String   @unique @db.VarChar(100)
+  slug        String   @unique @db.VarChar(120)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  books Book[]
+
+  @@map("categories")
+}
+
+model Shelf {
+  id           String   @id @default(cuid()) @db.VarChar(36)
+  code         String   @unique @db.VarChar(40)
+  label        String   @unique @db.VarChar(120)
+  locationNote String?  @map("location_note") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  copies BookCopy[]
+
+  @@map("shelves")
+}
+
+model Book {
+  id              String    @id @default(cuid()) @db.VarChar(36)
+  code            String    @unique @db.VarChar(64)
+  slug            String    @unique @db.VarChar(191)
+  title           String    @db.VarChar(191)
+  author          String    @db.VarChar(191)
+  publisher       String?   @db.VarChar(150)
+  publishYear     Int?      @map("publish_year")
+  categoryId      String    @map("category_id") @db.VarChar(36)
+  language        String    @default("Indonesia") @db.VarChar(60)
+  isbn            String?   @db.VarChar(32)
+  synopsis        String?   @db.Text
+  tableOfContents String?   @map("table_of_contents") @db.Text
+  coverKey        String?   @map("cover_key") @db.VarChar(255)
+  isFeatured      Boolean   @default(false) @map("is_featured")
+  archivedAt      DateTime? @map("archived_at")
+  createdById     String?   @map("created_by_id") @db.VarChar(36)
+  updatedById     String?   @map("updated_by_id") @db.VarChar(36)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  category Category   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  copies   BookCopy[]
+
+  @@index([title])
+  @@index([author])
+  @@index([categoryId])
+  @@index([publishYear])
+  @@index([isFeatured, archivedAt])
+  @@index([archivedAt])
+  @@map("books")
+}
+
+model BookCopy {
+  id          String     @id @default(cuid()) @db.VarChar(36)
+  bookId      String     @map("book_id") @db.VarChar(36)
+  copyCode    String     @unique @map("copy_code") @db.VarChar(80)
+  shelfId     String     @map("shelf_id") @db.VarChar(36)
+  status      CopyStatus @default(TERSEDIA)
+  notes       String?    @db.Text
+  archivedAt  DateTime?  @map("archived_at")
+  createdById String?    @map("created_by_id") @db.VarChar(36)
+  updatedById String?    @map("updated_by_id") @db.VarChar(36)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  book            Book             @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  shelf           Shelf            @relation(fields: [shelfId], references: [id], onDelete: Restrict)
+  loanItems       LoanItem[]
+  conditionEvents ConditionEvent[]
+
+  @@index([bookId, status, archivedAt])
+  @@index([shelfId])
+  @@index([status])
+  @@map("book_copies")
+}
+
+model Loan {
+  id                  String     @id @default(cuid()) @db.VarChar(36)
+  loanNumber          String     @unique @map("loan_number") @db.VarChar(64)
+  idempotencyKey      String     @unique @map("idempotency_key") @db.VarChar(100)
+  memberId            String     @map("member_id") @db.VarChar(36)
+  adminId             String     @map("admin_id") @db.VarChar(36)
+  borrowedAt          DateTime   @default(now()) @map("borrowed_at")
+  status              LoanStatus @default(TERBUKA)
+  memberTypeSnapshot  MemberType @map("member_type_snapshot")
+  memberClassSnapshot String?    @map("member_class_snapshot") @db.VarChar(50)
+  policyVersion       Int        @map("policy_version")
+  policySnapshotJson  String     @map("policy_snapshot_json") @db.Text
+  notes               String?    @db.Text
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  member Member     @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  admin  Admin      @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  items  LoanItem[]
+
+  @@index([memberId, status])
+  @@index([borrowedAt])
+  @@map("loans")
+}
+
+model LoanItem {
+  id               String            @id @default(cuid()) @db.VarChar(36)
+  loanId           String            @map("loan_id") @db.VarChar(36)
+  copyId           String            @map("copy_id") @db.VarChar(36)
+  // Diisi copy_id saat pinjaman terbuka dan NULL saat closed_at terisi.
+  // Unique index di MySQL mengizinkan banyak NULL sehingga menjamin hanya 1 pinjaman aktif per copy_id.
+  activeCopyId     String?           @unique @map("active_copy_id") @db.VarChar(36)
+  dueOn            DateTime          @map("due_on") @db.Date
+  closedAt         DateTime?         @map("closed_at")
+  closeOutcome     LoanCloseOutcome? @map("close_outcome")
+  titleSnapshot    String            @map("title_snapshot") @db.VarChar(191)
+  categorySnapshot String            @map("category_snapshot") @db.VarChar(100)
+  copyCodeSnapshot String            @map("copy_code_snapshot") @db.VarChar(80)
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  loan            Loan             @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  copy            BookCopy         @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  returnRecord    ReturnRecord?
+  conditionEvents ConditionEvent[]
+  renewals        Renewal[]
+  fine            Fine?
+
+  @@index([loanId])
+  @@index([copyId])
+  @@index([dueOn, closedAt])
+  @@index([closedAt])
+  @@map("loan_items")
+}
+
+model ReturnRecord {
+  id         String          @id @default(cuid()) @db.VarChar(36)
+  loanItemId String          @unique @map("loan_item_id") @db.VarChar(36)
+  returnedAt DateTime        @default(now()) @map("returned_at")
+  condition  ReturnCondition
+  notes      String?         @db.Text
+  adminId    String          @map("admin_id") @db.VarChar(36)
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  loanItem LoanItem @relation(fields: [loanItemId], references: [id], onDelete: Restrict)
+  admin    Admin    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([returnedAt])
+  @@map("returns")
+}
+
+model ConditionEvent {
+  id         String     @id @default(cuid()) @db.VarChar(36)
+  copyId     String     @map("copy_id") @db.VarChar(36)
+  loanItemId String?    @map("loan_item_id") @db.VarChar(36)
+  oldStatus  CopyStatus @map("old_status")
+  newStatus  CopyStatus @map("new_status")
+  reason     String     @db.Text
+  occurredAt DateTime   @default(now()) @map("occurred_at")
+  adminId    String     @map("admin_id") @db.VarChar(36)
+
+  copy     BookCopy  @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  loanItem LoanItem? @relation(fields: [loanItemId], references: [id], onDelete: SetNull)
+  admin    Admin     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([copyId, occurredAt])
+  @@index([occurredAt])
+  @@map("condition_events")
+}
+
+model Renewal {
+  id         String   @id @default(cuid()) @db.VarChar(36)
+  loanItemId String   @map("loan_item_id") @db.VarChar(36)
+  oldDueOn   DateTime @map("old_due_on") @db.Date
+  newDueOn   DateTime @map("new_due_on") @db.Date
+  adminId    String   @map("admin_id") @db.VarChar(36)
+  renewedAt  DateTime @default(now()) @map("renewed_at")
+  notes      String?  @db.Text
+
+  loanItem LoanItem @relation(fields: [loanItemId], references: [id], onDelete: Cascade)
+  admin    Admin    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([loanItemId])
+  @@map("renewals")
+}
+
+model Fine {
+  id                String   @id @default(cuid()) @db.VarChar(36)
+  loanItemId        String   @unique @map("loan_item_id") @db.VarChar(36)
+  overdueDays       Int      @map("overdue_days")
+  dailyRateSnapshot Int      @map("daily_rate_snapshot")
+  amount            Int
+  calculatedAt      DateTime @default(now()) @map("calculated_at")
+  adminId           String   @map("admin_id") @db.VarChar(36)
+
+  loanItem LoanItem @relation(fields: [loanItemId], references: [id], onDelete: Restrict)
+  admin    Admin    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@map("fines")
+}
+
+model LibrarySetting {
+  id                 Int      @id @default(1)
+  version            Int      @default(1)
+  studentMaxBooks    Int      @default(2) @map("student_max_books")
+  studentLoanDays    Int      @default(7) @map("student_loan_days")
+  teacherMaxBooks    Int      @default(3) @map("teacher_max_books")
+  teacherLoanDays    Int      @default(14) @map("teacher_loan_days")
+  renewalEnabled     Boolean  @default(false) @map("renewal_enabled")
+  renewalMaxCount    Int      @default(1) @map("renewal_max_count")
+  renewalExtraDays   Int      @default(3) @map("renewal_extra_days")
+  fineEnabled        Boolean  @default(false) @map("fine_enabled")
+  fineDailyAmount    Int      @default(500) @map("fine_daily_amount")
+  schoolName         String   @default("SMP Negeri 2 Pagar Alam") @map("school_name") @db.VarChar(150)
+  address            String?  @db.Text
+  phone              String?  @db.VarChar(60)
+  email              String?  @db.VarChar(150)
+  openingHoursJson   String?  @map("opening_hours_json") @db.Text
+  openWeekdaysJson   String   @default("[1,2,3,4,5,6]") @map("open_weekdays_json") @db.VarChar(60)
+  profileDescription String?  @map("profile_description") @db.Text
+  rulesMarkdown      String?  @map("rules_markdown") @db.Text
+  updatedById        String?  @map("updated_by_id") @db.VarChar(36)
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("library_settings")
+}
+
+model CalendarDay {
+  id          String   @id @default(cuid()) @db.VarChar(36)
+  date        DateTime @unique @db.Date
+  isOpen      Boolean  @map("is_open")
+  label       String   @db.VarChar(150)
+  updatedById String?  @map("updated_by_id") @db.VarChar(36)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("calendar_days")
+}
+
+model Announcement {
+  id          String    @id @default(cuid()) @db.VarChar(36)
+  title       String    @db.VarChar(191)
+  content     String    @db.Text
+  publishedAt DateTime? @map("published_at")
+  expiresAt   DateTime? @map("expires_at")
+  isPublished Boolean   @default(false) @map("is_published")
+  createdById String?   @map("created_by_id") @db.VarChar(36)
+  updatedById String?   @map("updated_by_id") @db.VarChar(36)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([isPublished, publishedAt, expiresAt])
+  @@map("announcements")
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid()) @db.VarChar(36)
+  adminId    String   @map("admin_id") @db.VarChar(36)
+  action     String   @db.VarChar(80)
+  targetType String   @map("target_type") @db.VarChar(60)
+  targetId   String?  @map("target_id") @db.VarChar(64)
+  summary    String   @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@map("activity_logs")
+}
